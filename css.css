@@ -1,0 +1,136 @@
+import tkinter as tk
+from tkinter import messagebox
+import json
+import random
+
+HIGHSCORE_FILE = 'highscores.json'
+MAX_HIGHSCORES = 10
+
+
+def load_highscores():
+    """Загружает таблицу рекордов из файла. Возвращает список словарей."""
+    try:
+        with open(HIGHSCORE_FILE, 'r') as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        # Если файла нет или он пустой/поврежден, возвращаем пустой список
+        return []
+
+
+def save_highscores(scores):
+    """Сохраняет таблицу рекордов в файл."""
+    with open(HIGHSCORE_FILE, 'w') as f:
+        json.dump(scores, f)
+
+
+def add_highscore(name, score):
+    """
+    Добавляет новый рекорд в таблицу, сортирует её и сохраняет.
+    Возвращает позицию, на которой оказался новый игрок (1-индексация).
+    """
+    scores = load_highscores()
+    scores.append({"name": name, "score": score})
+    scores_sorted = sorted(scores, key=lambda x: x["score"], reverse=True)
+    # Оставляем только топ-10
+    save_highscores(scores_sorted[:MAX_HIGHSCORES])
+
+    # Находим позицию нового игрока в топ-10
+    for i, entry in enumerate(scores_sorted[:MAX_HIGHSCORES]):
+        if entry["name"] == name and entry["score"] == score:
+            return i + 1
+    return None
+
+
+# --- Графический интерфейс (Представление) ---
+
+class HighscoreApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Таблица рекордов")
+        self.root.geometry("400x500")
+        self.root.resizable(False, False)
+
+        self.name_var = tk.StringVar()
+        self.score_var = tk.StringVar()
+
+        self.create_widgets()
+        self.update_highscore_display()
+
+    def create_widgets(self):
+        # --- Блок ввода ---
+        input_frame = tk.Frame(self.root)
+        input_frame.pack(pady=20)
+
+        tk.Label(input_frame, text="Имя:").grid(row=0, column=0, padx=5)
+        self.name_entry = tk.Entry(input_frame, textvariable=self.name_var, width=25)
+        self.name_entry.grid(row=0, column=1, padx=5)
+
+        tk.Label(input_frame, text="Очки:").grid(row=1, column=0, padx=5)
+        # Для демо-целей поле очков будет заполняться случайным числом,
+        # но пользователь сможет его изменить.
+        self.score_entry = tk.Entry(input_frame, textvariable=self.score_var, width=25)
+        self.score_entry.grid(row=1, column=1, padx=5)
+
+        # Кнопка для генерации случайного счета (демо)
+        tk.Button(input_frame, text="Случайный счет", command=self.generate_random_score).grid(row=2, column=0,
+                                                                                               columnspan=2, pady=5)
+
+        # Кнопка для добавления записи
+        tk.Button(self.root, text="Добавить рекорд", command=self.add_score).pack(pady=10)
+
+        # --- Блок отображения таблицы ---
+        self.highscore_display = tk.Text(self.root, width=45, height=15, state='disabled')
+        self.highscore_display.pack(padx=20, pady=10)
+
+    def generate_random_score(self):
+        """Заполняет поле очков случайным числом от 1 до 100."""
+        self.score_var.set(str(random.randint(1, 100)))
+
+    def update_highscore_display(self):
+        """Обновляет виджет с таблицей рекордов."""
+        scores = load_highscores()
+
+        self.highscore_display.config(state='normal')
+        self.highscore_display.delete(1.0, tk.END)
+
+        if not scores:
+            self.highscore_display.insert(tk.END, "Таблица рекордов пуста.")
+        else:
+            for i, entry in enumerate(scores):
+                line = f"{i + 1}. {entry['name']}: {entry['score']}\n"
+                self.highscore_display.insert(tk.END, line)
+
+        self.highscore_display.config(state='disabled')
+
+    def add_score(self):
+        """Обрабатывает добавление нового рекорда."""
+        name = self.name_var.get().strip()
+        score_str = self.score_var.get().strip()
+
+        if not name:
+            messagebox.showwarning("Ошибка", "Пожалуйста, введите имя.")
+            return
+
+        if not score_str.isdigit():
+            messagebox.showwarning("Ошибка", "Пожалуйста, введите корректный счет (целое число).")
+            return
+
+        score = int(score_str)
+
+        # Добавляем рекорд и получаем его позицию в топе
+        rank = add_highscore(name, score)
+
+        if rank and rank <= MAX_HIGHSCORES:
+            messagebox.showinfo("Успех!", f"Вы заняли {rank} место в таблице рекордов!")
+            # Очищаем поля после успешного добавления
+            self.name_var.set("")
+            self.score_var.set("")
+
+        # Обновляем отображение таблицы
+        self.update_highscore_display()
+
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = HighscoreApp(root)
+    root.mainloop()
